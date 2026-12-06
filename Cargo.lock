@@ -874,7 +874,7 @@ dependencies = [
 
 [[package]]
 name = "frost-d77"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "chrono",
  "freedesktop-desktop-entry",

@@ -180,7 +180,7 @@ impl Panel {
             Self::Dashboard => (420, 520, Anchor::Top | Anchor::Right),
             Self::Notifications => (420, 470, Anchor::Top | Anchor::Right),
             Self::Wallpaper => (550, 480, Anchor::Top | Anchor::Right),
-            Self::Session => (310, 330, Anchor::Top | Anchor::Right),
+            Self::Session => (310, 380, Anchor::Top | Anchor::Right),
         }
     }
 }
@@ -335,6 +335,8 @@ struct Frost {
     theme_mix_dirty: bool,
     window_counts: Option<HashMap<String, u32>>,
     confirm: Option<Session>,
+    session_selected: usize,
+    session_confirm_selected: bool,
     apps: Vec<App>,
     files: Vec<files::Entry>,
     loading_apps: bool,
@@ -410,6 +412,8 @@ impl Frost {
             theme_mix_dirty: false,
             window_counts: None,
             confirm: None,
+            session_selected: 0,
+            session_confirm_selected: false,
             apps: Vec::new(),
             files: Vec::new(),
             loading_apps: false,
@@ -518,7 +522,15 @@ impl Frost {
             window::close_events().map(Message::Closed),
             event::listen_with(|event, _, id| match event {
                 iced::Event::Keyboard(keyboard::Event::KeyPressed {
-                    key: Key::Named(key @ (Named::Escape | Named::ArrowUp | Named::ArrowDown)),
+                    key:
+                        Key::Named(
+                            key @ (Named::Escape
+                            | Named::ArrowUp
+                            | Named::ArrowDown
+                            | Named::ArrowLeft
+                            | Named::ArrowRight
+                            | Named::Enter),
+                        ),
                     ..
                 }) => Some(Message::Key(id, key)),
                 _ => None,
@@ -827,8 +839,54 @@ impl Frost {
                 Task::none()
             }
             Message::Key(id, key) => match self.panel {
+                Some((Panel::Session, active)) if active == id => {
+                    if let Some(action) = self.confirm {
+                        match key {
+                            Named::Escape => {
+                                self.confirm = None;
+                                self.session_confirm_selected = false;
+                                Task::none()
+                            }
+                            Named::ArrowLeft | Named::ArrowUp => {
+                                self.session_confirm_selected = false;
+                                Task::none()
+                            }
+                            Named::ArrowRight | Named::ArrowDown => {
+                                self.session_confirm_selected = true;
+                                Task::none()
+                            }
+                            Named::Enter if self.session_confirm_selected => {
+                                self.update(Message::Confirm(action))
+                            }
+                            Named::Enter => self.update(Message::Cancel),
+                            _ => Task::none(),
+                        }
+                    } else {
+                        match key {
+                            Named::Escape => self.dismiss(),
+                            Named::ArrowUp => {
+                                self.session_selected =
+                                    (self.session_selected + Session::ALL.len() - 1)
+                                        % Session::ALL.len();
+                                Task::none()
+                            }
+                            Named::ArrowDown => {
+                                self.session_selected =
+                                    (self.session_selected + 1) % Session::ALL.len();
+                                Task::none()
+                            }
+                            Named::Enter => {
+                                self.update(Message::Session(Session::ALL[self.session_selected]))
+                            }
+                            _ => Task::none(),
+                        }
+                    }
+                }
                 Some((_, active)) if active == id && key == Named::Escape => self.dismiss(),
                 Some((Panel::Launcher, active)) if active == id => {
+                    if !matches!(key, Named::ArrowUp | Named::ArrowDown) {
+                        return Task::none();
+                    }
                     let count = self.launcher_count();
                     self.selected = if key == Named::ArrowUp {
                         self.selected.saturating_sub(1)
@@ -838,6 +896,9 @@ impl Frost {
                     self.reveal_selection(count)
                 }
                 Some((Panel::Clipboard, active)) if active == id => {
+                    if !matches!(key, Named::ArrowUp | Named::ArrowDown) {
+                        return Task::none();
+                    }
                     let count = self.clipboard_matches().count().min(80);
                     self.clipboard_selected = if key == Named::ArrowUp {
                         self.clipboard_selected.saturating_sub(1)
@@ -1150,11 +1211,19 @@ impl Frost {
             }
             Message::Session(Session::Suspend) => self.session_action(Session::Suspend),
             Message::Session(action) => {
+                if let Some(index) = Session::ALL.iter().position(|item| *item == action) {
+                    self.session_selected = index;
+                }
+                self.session_confirm_selected = false;
                 if self
                     .panel
                     .is_some_and(|(panel, _)| panel == Panel::Dashboard)
                 {
                     let open = self.toggle(Panel::Session);
+                    self.session_selected = Session::ALL
+                        .iter()
+                        .position(|item| *item == action)
+                        .unwrap_or_default();
                     self.confirm = Some(action);
                     return open;
                 }
@@ -1167,6 +1236,7 @@ impl Frost {
             }
             Message::Cancel => {
                 self.confirm = None;
+                self.session_confirm_selected = false;
                 Task::none()
             }
             Message::Finished(Ok(_), Some(label)) => {
@@ -1386,6 +1456,10 @@ impl Frost {
             return close;
         }
         let id = Id::unique();
+        if panel == Panel::Session {
+            self.session_selected = 0;
+            self.session_confirm_selected = false;
+        }
         self.metric_detail = None;
         let load = match panel {
             Panel::Launcher => {
@@ -1601,6 +1675,96 @@ impl Frost {
         } else {
             self.bar_view(id)
         }
+    }
+}
+
+#[cfg(test)]
+mod session_keyboard_tests {
+    use super::*;
+
+    #[test]
+    fn session_menu_and_confirmation_are_keyboard_operable() {
+        let (mut frost, _) = Frost::new(shell::channel().1, config::Config::default());
+        let id = Id::unique();
+        frost.panel = Some((Panel::Session, id));
+
+        let _ = frost.update(Message::Key(id, Named::ArrowUp));
+        assert_eq!(frost.session_selected, 4);
+        let _ = frost.update(Message::Key(id, Named::ArrowDown));
+        assert_eq!(frost.session_selected, 0);
+        let _ = frost.update(Message::Key(id, Named::ArrowDown));
+        let _ = frost.update(Message::Key(id, Named::ArrowDown));
+        assert_eq!(frost.session_selected, 2);
+
+        let _ = frost.update(Message::Key(id, Named::Enter));
+        assert_eq!(frost.confirm, Some(Session::Logout));
+        assert!(!frost.session_confirm_selected);
+        let _ = frost.update(Message::Key(id, Named::Enter));
+        assert_eq!(frost.confirm, None);
+
+        let _ = frost.update(Message::Key(id, Named::Enter));
+        let _ = frost.update(Message::Key(id, Named::ArrowRight));
+        assert!(frost.session_confirm_selected);
+        let _ = frost.update(Message::Key(id, Named::ArrowLeft));
+        assert!(!frost.session_confirm_selected);
+        let _ = frost.update(Message::Key(id, Named::Escape));
+        assert_eq!(frost.confirm, None);
+        assert_eq!(frost.panel, Some((Panel::Session, id)));
+        let _ = frost.update(Message::Key(id, Named::Escape));
+        assert_eq!(frost.panel, None);
+    }
+
+    #[test]
+    fn confirmation_enter_dispatches_the_selected_action() {
+        let (mut frost, _) = Frost::new(shell::channel().1, config::Config::default());
+        let id = Id::unique();
+        frost.panel = Some((Panel::Session, id));
+        frost.confirm = Some(Session::Logout);
+        let _ = frost.update(Message::Key(id, Named::ArrowRight));
+        // The returned task is dropped, so this test never runs the command.
+        let _ = frost.update(Message::Key(id, Named::Enter));
+        assert_eq!(frost.confirm, None);
+    }
+
+    #[test]
+    fn session_keys_do_not_move_other_panel_selections() {
+        let (mut frost, _) = Frost::new(shell::channel().1, config::Config::default());
+        let id = Id::unique();
+        let app = App {
+            name: "Example".into(),
+            detail: String::new(),
+            search: "example".into(),
+            path: PathBuf::from("example.desktop"),
+            icon: None,
+        };
+        frost.apps = vec![app.clone(), app];
+        frost.panel = Some((Panel::Launcher, id));
+        let _ = frost.update(Message::Key(id, Named::Enter));
+        let _ = frost.update(Message::Key(id, Named::ArrowRight));
+        assert_eq!(frost.selected, 0);
+        let _ = frost.update(Message::Key(id, Named::ArrowDown));
+        assert_eq!(frost.selected, 1);
+
+        frost.clipboard_entries = vec![
+            clipboard::Entry {
+                id: 1,
+                mime: "text/plain".into(),
+                format: String::new(),
+                preview: "First".into(),
+            },
+            clipboard::Entry {
+                id: 2,
+                mime: "text/plain".into(),
+                format: String::new(),
+                preview: "Second".into(),
+            },
+        ];
+        frost.panel = Some((Panel::Clipboard, id));
+        let _ = frost.update(Message::Key(id, Named::Enter));
+        let _ = frost.update(Message::Key(id, Named::ArrowLeft));
+        assert_eq!(frost.clipboard_selected, 0);
+        let _ = frost.update(Message::Key(id, Named::ArrowDown));
+        assert_eq!(frost.clipboard_selected, 1);
     }
 }
 

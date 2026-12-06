@@ -771,6 +771,14 @@ pub enum Session {
 }
 
 impl Session {
+    pub const ALL: [Self; 5] = [
+        Self::Lock,
+        Self::Suspend,
+        Self::Logout,
+        Self::Reboot,
+        Self::PowerOff,
+    ];
+
     pub const fn label(self) -> &'static str {
         match self {
             Self::Lock => "Lock",

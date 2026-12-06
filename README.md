@@ -13,7 +13,7 @@ Frost is a Wayland shell in Rust inspired by [quickshell-d77](https://github.com
 | Notifications | Click the clock to open notification history. With Dunst, Frost shows history, recall, and do not disturb controls; with SwayNotificationCenter it opens the daemon's control center. |
 | OSD | Shows volume and brightness changes. Media keys can call Frost directly. |
 | Wallpaper | Previews images in `~/Wallpaper`, applies them through `awww` or `swww`, generates a Matugen palette, and shows a backdrop when no wallpaper is active. |
-| Session | Native locker, suspend, logout, reboot, and power off. The last three require confirmation. |
+| Session | Native locker, suspend, logout, reboot, and power off. The last three require confirmation. Use Up/Down and Enter to choose an action; use Left/Right and Enter in the confirmation, or Esc to go back. |
 
 ## Build and run
 

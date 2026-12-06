@@ -990,46 +990,43 @@ impl Frost {
                 heading(format!("{}?", action.label()), 18),
                 Space::new().height(Length::Fill),
                 row![
-                    p.action("Cancel", Message::Cancel),
-                    p.button(text(action.label()).size(13), true)
+                    p.button(text("Cancel").size(13), !self.session_confirm_selected)
+                        .on_press(Message::Cancel),
+                    p.button(text(action.label()).size(13), self.session_confirm_selected)
                         .on_press(Message::Confirm(action)),
                 ]
                 .spacing(8),
+                p.label("←→ Select · Enter Activate · Esc Back"),
             ]
             .spacing(10)
             .height(Length::Fill)
             .into();
         }
-        column(
-            [
-                Session::Lock,
-                Session::Suspend,
-                Session::Logout,
-                Session::Reboot,
-                Session::PowerOff,
-            ]
-            .into_iter()
-            .map(|action| {
-                let (glyph, tone) = match action {
-                    Session::Lock => ("󰌾", p.ice),
-                    Session::Suspend => ("󰤄", p.cyan),
-                    Session::Logout => ("󰍃", p.muted),
-                    Session::Reboot => ("󰑓", p.yellow),
-                    Session::PowerOff => ("󰐥", p.danger),
-                };
-                p.button(
-                    row![icon(glyph, 22, tone), text(action.label()).size(14)]
-                        .spacing(13)
-                        .align_y(Alignment::Center),
-                    false,
-                )
-                .width(Length::Fill)
-                .padding([10, 12])
-                .on_press(Message::Session(action))
-                .into()
-            }),
-        )
+        column(Session::ALL.into_iter().enumerate().map(|(index, action)| {
+            let (glyph, tone) = match action {
+                Session::Lock => ("󰌾", p.ice),
+                Session::Suspend => ("󰤄", p.cyan),
+                Session::Logout => ("󰍃", p.muted),
+                Session::Reboot => ("󰑓", p.yellow),
+                Session::PowerOff => ("󰐥", p.danger),
+            };
+            let selected = self.session_selected == index;
+            p.button(
+                row![
+                    icon(glyph, 22, if selected { p.on_ice } else { tone }),
+                    text(action.label()).size(14)
+                ]
+                .spacing(13)
+                .align_y(Alignment::Center),
+                selected,
+            )
+            .width(Length::Fill)
+            .padding([10, 12])
+            .on_press(Message::Session(action))
+            .into()
+        }))
         .spacing(5)
+        .push(p.label("↑↓ Select · Enter Choose · Esc Close"))
         .into()
     }
 
