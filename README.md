@@ -31,7 +31,7 @@ On Arch Linux, install the matching build tools and clipboard tools before build
 sudo pacman -S --needed base-devel rust cargo pkgconf libxkbcommon pam glib2 cliphist wl-clipboard xdg-utils
 ```
 
-The bar's system monitor also needs `eww` and `dgop`. On Void with the d77 repository enabled, install them with `sudo xbps-install -S eww dgop`. On Arch, install `dgop` with `sudo pacman -S dgop` and `eww` from the AUR. The `frost-d77` AUR package declares both dependencies. The monitor calls dgop's JSON CLI when open and does not start its HTTP server. Where there is no `dgop` (Chimera Linux, for one), it reads the same data from `atop` instead.
+The bar's system monitor also needs `eww` and either `dgop` or `atop`. On Void, install `eww` and `atop` from the official repositories with `sudo xbps-install -S eww atop`. On Arch, install `dgop` with `sudo pacman -S dgop` and `eww` from the AUR. The `frost-d77` AUR package declares both dependencies. With `dgop`, the monitor calls dgop's JSON CLI when open and does not start its HTTP server. Where there is no `dgop` (Void and Chimera Linux, for example), it reads the same data from `atop` instead.
 
 For notifications, install and run **one** daemon: `dunst` or `swaync` (SwayNotificationCenter). Frost uses the daemon already running in your Wayland session. On Void, `sudo xbps-install -S dunst` installs Dunst; SwayNotificationCenter needs a repository that provides `swaync`. On Arch, install either with `sudo pacman -S dunst` or `sudo pacman -S swaync`. Do not start both notification daemons in the same session.
 
