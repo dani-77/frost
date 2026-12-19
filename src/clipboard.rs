@@ -49,16 +49,19 @@ fn image_format(preview: &str) -> String {
         .to_owned()
 }
 
-fn parse_list(output: &str, fields: bool) -> Vec<Entry> {
+/// Reads both `id, preview` and `id, mime, format, preview` lines. The line
+/// itself decides: cliphist 0.7.0 ignores `-fields` without failing, so asking
+/// for the fields does not mean getting them. Previews never hold a tab.
+fn parse_list(output: &str) -> Vec<Entry> {
     output
         .lines()
         .filter_map(|line| {
-            let mut parts = line.splitn(if fields { 4 } else { 2 }, '\t');
-            let id = parts.next()?.parse().ok()?;
-            let (mime, format, preview) = if fields {
-                (parts.next()?, parts.next()?, parts.next()?)
-            } else {
-                ("", "", parts.next()?)
+            let (id, rest) = line.split_once('\t')?;
+            let id = id.parse().ok()?;
+            let mut parts = rest.splitn(3, '\t');
+            let (mime, format, preview) = match (parts.next(), parts.next(), parts.next()) {
+                (Some(mime), Some(format), Some(preview)) => (mime, format, preview),
+                _ => ("", "", rest),
             };
             let format = if format.is_empty() {
                 image_format(preview)
@@ -79,10 +82,10 @@ pub async fn list() -> Result<Vec<Entry>, String> {
     let modern =
         crate::services::command("cliphist", &["list", "-fields", "id,mime,format,preview"]).await;
     match modern {
-        Ok(output) => Ok(parse_list(&output, true)),
+        Ok(output) => Ok(parse_list(&output)),
         Err(_) => {
             let output = crate::services::command("cliphist", &["list"]).await?;
-            Ok(parse_list(&output, false))
+            Ok(parse_list(&output))
         }
     }
 }
@@ -174,14 +177,22 @@ mod tests {
     fn reads_text_and_image_metadata() {
         let entries = parse_list(
             "17\ttext/plain\t\tSome text\n16\timage/png\tpng\t[[ binary data 12 KiB png 80x40 ]]",
-            true,
         );
         assert_eq!(entries.len(), 2);
         assert!(!entries[0].is_image());
         assert!(entries[1].is_image());
         assert_eq!(entries[1].content_type(), Some("image/png"));
 
-        let older = parse_list("15\t[[ binary data 2 KiB jpeg 20x20 ]]", false);
+        let older = parse_list("15\t[[ binary data 2 KiB jpeg 20x20 ]]");
         assert_eq!(older[0].content_type(), Some("image/jpeg"));
+    }
+
+    #[test]
+    fn reads_plain_lines_when_fields_are_ignored() {
+        let entries = parse_list("2\tsecond entry\n1\thello-clip");
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[1].id, 1);
+        assert_eq!(entries[1].preview, "hello-clip");
+        assert_eq!(entries[1].content_type(), None);
     }
 }
